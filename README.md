@@ -7,7 +7,27 @@ Works with YouTube, Instagram, X/Twitter, Facebook, TikTok, Vimeo, Reddit, Sound
 Only **public** content works: there is no login, no private accounts and no DRM bypass.
 Please only download content you have the right to save.
 
-## Run on your computer
+## Easiest: run it on your Windows PC with a public link
+
+YouTube blocks most cloud servers (including Render's free plan), but it allows normal home internet.
+So the most reliable setup is to run the site on your own PC and share it with a free Cloudflare link.
+
+1. Download this repo: green **Code** button → **Download ZIP**, then unzip it (for example to `Documents\anylinkdownload`).
+2. Double-click **`start-windows.bat`**.
+   - The first time, it installs Python, ffmpeg, Deno and Cloudflare Tunnel for you (allow the prompts). This takes a few minutes.
+   - If it asks you to run it again after installing, just close the window and double-click it again.
+3. The site opens at http://localhost:5000. In the black window, look for an address like
+   `https://something-random.trycloudflare.com`. That's your public link: open it on your phone or share it.
+4. Keep the black window open. Closing it stops the site. Your PC needs to be on and awake.
+
+Notes:
+- The trycloudflare.com address changes every time you start. For a fixed address (like `dl.yourdomain.com`) you need a
+  free Cloudflare account and your own domain; see [Cloudflare Tunnel docs](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/).
+- Only on your PC, no public link: run `start-windows.ps1 -LocalOnly` from PowerShell.
+- Every start updates yt-dlp, so YouTube changes are picked up automatically.
+- macOS/Linux: `./start-mac-linux.sh` (install `python3 ffmpeg deno cloudflared` with Homebrew first).
+
+## Run on your computer (manual)
 
 You need **Python 3.10+** and **ffmpeg**.
 
@@ -22,7 +42,7 @@ Then:
 python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python app.py
+python serve.py
 ```
 
 Open http://localhost:5000 in your browser.

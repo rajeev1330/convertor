@@ -1,4 +1,5 @@
 flask>=3.0
 # [default] includes yt-dlp-ejs, which YouTube needs (together with the Deno runtime).
 yt-dlp[default]>=2026.1.1
-gunicorn>=22.0
+gunicorn>=22.0; sys_platform != "win32"
+waitress>=3.0
