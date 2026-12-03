@@ -193,7 +193,7 @@ def download():
     if kind == "audio":
         bitrate = quality if quality in AUDIO_BITRATES else "192"
         opts.update(
-            format="bestaudio/best",
+            format="bestaudio[acodec!=none]/bestaudio/best",
             postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": bitrate}],
         )
     elif kind == "video":
@@ -213,7 +213,17 @@ def download():
     workdir = tempfile.mkdtemp(prefix="dl_", dir=WORK_ROOT)
     try:
         opts["outtmpl"] = os.path.join(workdir, "%(title).100B [%(id)s].%(ext)s")
-        data = run_ytdlp(url, opts, download=True)
+        try:
+            data = run_ytdlp(url, opts, download=True)
+        except DownloadError as e:
+            if kind != "audio" or "postprocessing" not in str(e).lower():
+                raise
+            # Some sites (e.g. Instagram) label a silent video stream as "audio". Fetch a small
+            # video with its sound instead, then turn that into MP3.
+            log.info("audio-only stream unusable, retrying via video for %s", url)
+            for f in os.listdir(workdir):
+                os.remove(os.path.join(workdir, f))
+            data = run_ytdlp(url, {**opts, "format": "bv*[height<=480]+ba/b[height<=480]/bv*+ba/b"}, download=True)
         files = [f for f in os.listdir(workdir) if not f.endswith((".part", ".ytdl"))]
         if not files:
             raise DownloadError("No file was produced (it may be over the size limit).")
