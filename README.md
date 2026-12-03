@@ -1,0 +1,74 @@
+# AnyLinkDownload: simple video & audio downloader
+
+Paste a public link, choose **Video (MP4)** or **Audio (MP3)**, press **Download**.
+
+Works with YouTube, Instagram, X/Twitter, Facebook, TikTok, Vimeo, Reddit, SoundCloud and the
+[1,000+ other sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
+Only **public** content works: there is no login, no private accounts and no DRM bypass.
+Please only download content you have the right to save.
+
+## Run on your computer
+
+You need **Python 3.10+** and **ffmpeg**.
+
+Install ffmpeg:
+- Windows: `winget install ffmpeg`
+- macOS: `brew install ffmpeg`
+- Ubuntu/Debian: `sudo apt install ffmpeg`
+
+Then:
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python app.py
+```
+
+Open http://localhost:5000 in your browser.
+
+## Run with Docker (no Python/ffmpeg install needed)
+
+```bash
+docker build -t anylinkdownload .
+docker run -p 8000:8000 anylinkdownload
+```
+
+Open http://localhost:8000.
+
+## Put it online
+
+Any host that runs a Dockerfile works. Two easy options:
+
+- **Render**: New → Web Service → connect this GitHub repo → it detects the Dockerfile → Create.
+- **Railway**: New Project → Deploy from GitHub repo → pick this repo. It uses the Dockerfile automatically.
+
+A VPS (DigitalOcean, Hetzner, etc.) with `docker run -d -p 80:8000 --restart unless-stopped anylinkdownload` also works.
+
+**Heads up:** YouTube often blocks downloads from cloud/datacenter servers ("Sign in to confirm you're not a bot").
+It works reliably when run on your own computer or home network. Instagram and Facebook sometimes require a
+login even for posts that look public; those links will show a friendly error.
+
+## Settings (environment variables)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PORT` | `5000` (`8000` in Docker) | Port to listen on |
+| `ALLOWED_DOMAINS` | `*` (all sites) | Comma-separated list to restrict sites, e.g. `youtube.com,youtu.be,instagram.com,x.com,twitter.com,facebook.com,fb.watch` |
+| `MAX_FILESIZE_MB` | `500` | Largest file allowed |
+| `MAX_PARALLEL_DOWNLOADS` | `3` | How many downloads run at the same time |
+
+## Keep it working
+
+Sites change often. If downloads start failing, update yt-dlp:
+
+```bash
+pip install -U yt-dlp      # or rebuild the Docker image
+```
+
+## How it works
+
+- `app.py`: Flask server. `/api/info` reads the title/thumbnail, `/api/download` runs yt-dlp, converts with ffmpeg
+  (MP4 for video, MP3 for audio), sends the file and deletes it from the server.
+- `templates/index.html`, `static/`: the single-page interface.
+- Links to private/local network addresses are refused so the server can't be used to reach its own network.

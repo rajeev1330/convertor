@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnyLinkDownload – Video &amp; Audio Downloader</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main class="card">
+  <h1>AnyLinkDownload</h1>
+  <p class="sub">Paste a public link from YouTube, Instagram, X/Twitter, Facebook, TikTok and many more.</p>
+
+  <form id="form">
+    <input id="url" type="url" placeholder="https://..." required autocomplete="off">
+    <button id="paste" type="button" class="ghost" title="Paste from clipboard">Paste</button>
+  </form>
+
+  <div class="choice">
+    <label><input type="radio" name="type" value="video" checked> 🎬 Video (MP4)</label>
+    <label><input type="radio" name="type" value="audio"> 🎵 Audio only (MP3)</label>
+  </div>
+
+  <select id="quality"></select>
+
+  <button id="go" class="primary">Download</button>
+
+  <div id="preview" hidden>
+    <img id="thumb" alt="">
+    <div><strong id="title"></strong><small id="meta"></small></div>
+  </div>
+
+  <p id="status" role="status"></p>
+
+  <p class="note">Only download content that is public and that you have the right to save. Private posts and DRM-protected content are not supported.</p>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
