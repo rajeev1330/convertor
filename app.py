@@ -155,6 +155,21 @@ def safe_filename(name: str) -> str:
     return (name[:120] or "download")
 
 
+def error_response(err: Exception):
+    raw = re.sub(r"\x1b\[[0-9;]*m", "", str(err))
+    raw = raw.split("; please report this issue")[0].replace("ERROR: ", "")[:300]
+    log.warning("download failed: %s", raw)
+    # "detail" is not shown on the page; it's there to help when troubleshooting.
+    return jsonify(error=friendly_error(err), detail=raw), 422
+
+
+@app.get("/api/status")
+def status():
+    import yt_dlp.version
+    return jsonify(ok=True, yt_dlp=yt_dlp.version.__version__, commit=os.environ.get("RENDER_GIT_COMMIT", "")[:7],
+                   js_runtime=bool(shutil.which("deno")))
+
+
 @app.errorhandler(BadRequest)
 def handle_bad_request(e):
     return jsonify(error=str(e)), 400
@@ -171,7 +186,7 @@ def info():
     try:
         data = run_ytdlp(url, {**base_opts(), "skip_download": True}, download=False)
     except DownloadError as e:
-        return jsonify(error=friendly_error(e)), 422
+        return error_response(e)
     if data.get("_type") == "playlist" and data.get("entries"):
         data = next((e for e in data["entries"] if e), data)
     return jsonify(
@@ -223,14 +238,14 @@ def download():
             log.info("audio-only stream unusable, retrying via video for %s", url)
             for f in os.listdir(workdir):
                 os.remove(os.path.join(workdir, f))
-            data = run_ytdlp(url, {**opts, "format": "bv*[height<=480]+ba/b[height<=480]/bv*+ba/b"}, download=True)
+            data = run_ytdlp(url, {**opts, "format": "b[height<=720]/b/bv*+ba"}, download=True)
         files = [f for f in os.listdir(workdir) if not f.endswith((".part", ".ytdl"))]
         if not files:
             raise DownloadError("No file was produced (it may be over the size limit).")
         path = os.path.join(workdir, max(files, key=lambda f: os.path.getsize(os.path.join(workdir, f))))
     except DownloadError as e:
         shutil.rmtree(workdir, ignore_errors=True)
-        return jsonify(error=friendly_error(e)), 422
+        return error_response(e)
     except Exception:
         shutil.rmtree(workdir, ignore_errors=True)
         raise
