@@ -9,6 +9,7 @@ import socket
 import shutil
 import tempfile
 import threading
+import logging
 import time
 from urllib.parse import urlparse
 
@@ -17,6 +18,8 @@ from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
 
 app = Flask(__name__)
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("anylinkdownload")
 
 # --- Settings (override with environment variables) -------------------------
 # "*" (default) allows every public site yt-dlp supports (1000+). To lock it down, set e.g.
@@ -24,6 +27,12 @@ app = Flask(__name__)
 ALLOWED_DOMAINS = [d.strip().lower() for d in os.environ.get("ALLOWED_DOMAINS", "*").split(",") if d.strip()]
 MAX_FILESIZE_MB = int(os.environ.get("MAX_FILESIZE_MB", "500"))
 MAX_PARALLEL_DOWNLOADS = int(os.environ.get("MAX_PARALLEL_DOWNLOADS", "3"))
+# Optional: send downloads through a proxy (e.g. a residential proxy) if a site blocks your server's IP.
+YTDLP_PROXY = os.environ.get("YTDLP_PROXY", "").strip()
+# YouTube player clients to try, in order, when the default one fails. Each is a comma-separated set.
+YOUTUBE_FALLBACK_CLIENTS = [
+    c.split(",") for c in os.environ.get("YOUTUBE_FALLBACK_CLIENTS", "tv,web_safari;mweb;android").split(";") if c.strip()
+]
 
 _slots = threading.BoundedSemaphore(MAX_PARALLEL_DOWNLOADS)
 WORK_ROOT = os.path.join(tempfile.gettempdir(), "anylinkdownload")
@@ -88,19 +97,57 @@ def base_opts() -> dict:
         "noplaylist": True,  # one video per link, never a whole playlist/channel
         "max_filesize": MAX_FILESIZE_MB * 1024 * 1024,
         "socket_timeout": 30,
+        **({"proxy": YTDLP_PROXY} if YTDLP_PROXY else {}),
     }
 
 
+def is_youtube(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host in ("youtu.be",) or host == "youtube.com" or host.endswith(".youtube.com")
+
+
+def run_ytdlp(url: str, opts: dict, download: bool):
+    """Run yt-dlp; for YouTube, retry with other player clients if the default one is blocked."""
+    attempts = [opts]
+    if is_youtube(url):
+        attempts += [{**opts, "extractor_args": {"youtube": {"player_client": c}}} for c in YOUTUBE_FALLBACK_CLIENTS]
+    last_err = None
+    for i, attempt in enumerate(attempts):
+        try:
+            with YoutubeDL(attempt) as ydl:
+                return ydl.extract_info(url, download=download)
+        except DownloadError as e:
+            last_err = e
+            log.warning("yt-dlp attempt %d failed for %s: %s", i + 1, url, e)
+            low = str(e).lower()
+            # These won't be fixed by another client, so stop early.
+            if any(k in low for k in ("private video", "unsupported url", "max_filesize", "larger than max", "video unavailable")):
+                break
+    raise last_err
+
+
 def friendly_error(err: Exception) -> str:
-    msg = re.sub(r"\x1b\[[0-9;]*m", "", str(err)).replace("ERROR: ", "")
-    low = msg.lower()
-    if "private" in low or "login" in low or "sign in" in low or "cookies" in low:
-        return "This content is private or needs a login, so it can't be downloaded here. Only public posts work."
-    if "unsupported url" in low:
-        return "No video or audio was found at this link."
+    """Turn yt-dlp's technical errors into a short message. The full error goes to the server log."""
+    low = re.sub(r"\x1b\[[0-9;]*m", "", str(err)).lower()
     if "max_filesize" in low or "larger than max" in low:
         return f"This file is bigger than the {MAX_FILESIZE_MB} MB limit."
-    return "Download failed: " + msg[:300]
+    if "unsupported url" in low or "no video formats" in low or "no video could be found" in low:
+        return "No video or audio was found at this link."
+    if "private" in low:
+        return "This post is private, so it can't be downloaded. Only public posts work."
+    if "video unavailable" in low or "has been removed" in low or "404" in low:
+        return "This video is unavailable. It may have been deleted or blocked in the server's region."
+    if "youtube" in low and any(
+        k in low for k in ("player response", "not a bot", "sign in to confirm", "403", "429", "po token", "rate-limit", "rate limit")
+    ):
+        return ("YouTube is blocking downloads from this server right now. Please try again in a while, "
+                "or try a link from another site.")
+    if any(k in low for k in ("login", "log in", "sign in", "cookies", "authentication", "rate-limit", "rate limit")):
+        return ("This site wants a login to show this post, so it can't be downloaded here. "
+                "This often happens with Instagram and Facebook. Try again later or try another public post.")
+    if "timed out" in low or "timeout" in low or "connection" in low:
+        return "The site took too long to respond. Please try again."
+    return "Sorry, this link couldn't be downloaded. The site may have changed or blocked the request. Please try again later."
 
 
 def safe_filename(name: str) -> str:
@@ -122,8 +169,7 @@ def index():
 def info():
     url = check_url((request.get_json(silent=True) or {}).get("url"))
     try:
-        with YoutubeDL({**base_opts(), "skip_download": True}) as ydl:
-            data = ydl.extract_info(url, download=False)
+        data = run_ytdlp(url, {**base_opts(), "skip_download": True}, download=False)
     except DownloadError as e:
         return jsonify(error=friendly_error(e)), 422
     if data.get("_type") == "playlist" and data.get("entries"):
@@ -167,8 +213,7 @@ def download():
     workdir = tempfile.mkdtemp(prefix="dl_", dir=WORK_ROOT)
     try:
         opts["outtmpl"] = os.path.join(workdir, "%(title).100B [%(id)s].%(ext)s")
-        with YoutubeDL(opts) as ydl:
-            data = ydl.extract_info(url, download=True)
+        data = run_ytdlp(url, opts, download=True)
         files = [f for f in os.listdir(workdir) if not f.endswith((".part", ".ytdl"))]
         if not files:
             raise DownloadError("No file was produced (it may be over the size limit).")

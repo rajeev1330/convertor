@@ -53,7 +53,9 @@ Any host that runs a Dockerfile works. Other options:
 
 A VPS (DigitalOcean, Hetzner, etc.) with `docker run -d -p 80:8000 --restart unless-stopped anylinkdownload` also works.
 
-**Heads up:** YouTube often blocks downloads from cloud/datacenter servers ("Sign in to confirm you're not a bot").
+**Heads up:** the Docker image includes Deno (a JavaScript runtime YouTube now requires) and updates yt-dlp
+every time the server starts. If YouTube still fails, the app automatically retries with other YouTube clients.
+Even so, YouTube often blocks downloads from cloud/datacenter servers ("Sign in to confirm you're not a bot").
 It works reliably when run on your own computer or home network. Instagram and Facebook sometimes require a
 login even for posts that look public; those links will show a friendly error.
 
@@ -65,6 +67,7 @@ login even for posts that look public; those links will show a friendly error.
 | `ALLOWED_DOMAINS` | `*` (all sites) | Comma-separated list to restrict sites, e.g. `youtube.com,youtu.be,instagram.com,x.com,twitter.com,facebook.com,fb.watch` |
 | `MAX_FILESIZE_MB` | `500` | Largest file allowed |
 | `MAX_PARALLEL_DOWNLOADS` | `3` | How many downloads run at the same time |
+| `YTDLP_PROXY` | (none) | Optional proxy for downloads, e.g. `http://user:pass@host:port`. A residential proxy is the most reliable fix when YouTube blocks your server. |
 
 ## Keep it working
 
