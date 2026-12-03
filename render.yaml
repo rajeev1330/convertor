@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: anylinkdownload
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: MAX_FILESIZE_MB
+        value: "500"

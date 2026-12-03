@@ -38,7 +38,15 @@ Open http://localhost:8000.
 
 ## Put it online
 
-Any host that runs a Dockerfile works. Two easy options:
+One click on Render (free plan):
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/rajeev1330/convertor)
+
+Sign in with GitHub, press **Apply**, and after a few minutes the site is live at
+`https://anylinkdownload.onrender.com` (or a similar name if that one is taken). Settings come from `render.yaml`.
+The free plan sleeps after 15 minutes without visitors, so the first visit after that takes about a minute.
+
+Any host that runs a Dockerfile works. Other options:
 
 - **Render**: New → Web Service → connect this GitHub repo → it detects the Dockerfile → Create.
 - **Railway**: New Project → Deploy from GitHub repo → pick this repo. It uses the Dockerfile automatically.
